@@ -33,31 +33,22 @@ jobs:
       - name: Resolve artifact dir
         id: out
         run: |
-          for d in dist dist build out public docs site .output/public docs/.vitepress/dist .vitepress/dist _fork_page_out; do
-            if [ -d "$d" ]; then
-              # Angular 等可能是 dist/<name>
-              if [ "$d" = "dist" ] && [ -z "$(find dist -maxdepth 1 -name index.html | head -1)" ]; then
-                sub=$(find dist -maxdepth 2 -name index.html | head -1 | xargs dirname)
-                if [ -n "$sub" ]; then
-                  echo "dir=$sub" >> "$GITHUB_OUTPUT"
-                  exit 0
-                fi
-              fi
-              echo "dir=$d" >> "$GITHUB_OUTPUT"
+          for d in "$ARTIFACT_DIR" dist dist/*/browser dist/* build out site _site .output/public docs/.vitepress/dist .vitepress/dist _fork_page_out; do
+            if [ -n "$d" ] && [ -f "$d/index.html" ]; then
+              printf 'dir=%s\n' "$d" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
-          html=$(find . -name index.html -not -path './.git/*' -not -path './.github/*' -not -path './node_modules/*' | head -1)
-          if [ -n "$html" ]; then
-            echo "dir=$(dirname "$html")" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "未找到构建产物目录" >&2
+          echo "未找到构建产物目录：候选目录没有 index.html（预期：$ARTIFACT_DIR）" >&2
           exit 1
+        env:
+          ARTIFACT_DIR: "dist"
 
       - name: Adapt asset paths for GitHub Pages
         continue-on-error: true
-        run: node .github/scripts/fix-pages-base.mjs "${{ steps.out.outputs.dir }}" "/${{ github.event.repository.name }}/"
+        run: node .github/scripts/fix-pages-base.mjs "$ARTIFACT_DIR" "/${{ github.event.repository.name }}/"
+        env:
+          ARTIFACT_DIR: ${{ steps.out.outputs.dir }}
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
